@@ -65,6 +65,7 @@ pipeline{
                 withCredentials([string(credentialsId: 'github-cred-id', variable: 'GITHUB_TOKEN')]){
                     sh """
                     echo 'Updating the manifest repo with the new image tag'
+                    git clone https://${GITHUB_TOKEN}@github.com/${GIT_USER_NAME}/${GIT_REPO_NAME} HEAD:main
                     git config user.email "<EMAIL>"
                     git config user.name "<USERNAME>"
                     BUILD_NUMBER=${BUILD_NUMBER}
