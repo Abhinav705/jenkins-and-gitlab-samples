@@ -1,0 +1,79 @@
+pipeline{
+    agent any 
+    //or if we want a specific agents with a lable to run when we can use below agent block
+    agent{
+        labels 'jenkins-agent-node1'
+    }
+    stages{
+        stage('Checkout'){
+            steps{
+                git branch: 'main', url: 'example.com/your-repo.git'
+            }
+        }
+        stage('Build'){
+            steps{
+                sh """
+                echo 'Building the project -cd to the pom.xml location'
+                cd location-of-pom-xml && mvn clean install -any optional flags as per requirement
+                """
+            }
+        }
+        stage('Sonar scan'){
+            environment{
+                SONAR_URL = "http://your-sonar-url:9000"
+            }
+            steps{
+                withCredentials([string(credentialsId: 'your-sonar-cred-id', variable: 'SONAR_TOKEN')]){
+                    sh """
+                    echo "Running the Sonarqube scan and passing the auth token and sonar url"
+                    cd location-of-pom.xml  && mvn sonar:sonar -Dsonar.login=${SONAR_TOKEN} -Dsonar.host.url=${SONAR_URL} -any optional flags as per requirement
+                    """
+                }
+            }
+        }
+        stage('Publish artifacts to Nexus'){
+            steps{
+                sh """
+                echo 'Publishing the artifacts to Nexus repo and cd to the pom.xml location'"
+                mvn -s settings.xml -f pom.xml clean deploy <maven-flags-as-per-requirement>
+                """
+            }
+        }
+        stage('Build and Push Docker Image to ECR'){
+            environment{
+                ECR_END_URL = "ECR-END-URL"
+                IMAGE_NAME = "demo-app:${BUILD_NUMBER}"
+            }
+            steps{
+                withCredentials([usernamePassword(credentialsId: 'ecr-credentials-id', usernameVariable: 'ECR_USERNAME', passwordVariable: 'ECR_PASSWORD') ]) {
+                    sh """
+                    echo 'Bulding and Pushing the Docker image to ECR'
+                    docker login ${ECR_END_URL} -u ${ECR_USERNAME} -p ${ECR_PASSWORD}
+                    docker build -t ${IMAGE_NAME} .
+                    docker tag ${IMAGE_NAME} ${ECR_END_URL}/${IMAGE_NAME}
+                    docker push ${ECR_END_URL}/${IMAGE_NAME}
+                    """
+                }
+            }
+        }
+        stage('Update the manifest repo with the new image tag'){
+            environment{
+                GIT_REPO_NAME = "your-manifest-repo-name"
+                GIT_USER_NAME = "your-git-username"
+            }
+            steps{
+                withCredentials([string(credentialsId: 'github-cred-id', variable: 'GITHUB_TOKEN')]){
+                    sh """
+                    echo 'Updating the manifest repo with the new image tag'
+                    git config user.email "<EMAIL>"
+                    git config user.name "<USERNAME>"
+                    BUILD_NUMBER=${BUILD_NUMBER}
+                    sed -i for replacing the image tag in the deployment yaml file
+                    git add <path-to-deployment-yaml-file>
+                    git commit -m "Update deployment image to version ${BUILD_NUMBER}"
+                    git push https://${GITHUB_TOKEN}@github.com/${GIT_USER_NAME}/${GIT_REPO_NAME} HEAD:main
+                    """
+                }
+            }
+    }
+}
