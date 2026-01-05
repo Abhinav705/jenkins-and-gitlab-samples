@@ -2,7 +2,7 @@ pipeline{
     agent any 
     //or if we want a specific agents with a lable to run when we can use below agent block
     agent{
-        labels 'jenkins-agent-node1'
+        label 'jenkins-agent-node1'
     }
     stages{
         stage('Checkout'){

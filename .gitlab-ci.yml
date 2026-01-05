@@ -1,0 +1,74 @@
+image: <java and maven installed image>
+
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=.m2/repository"
+  SONAR_URL: "http://your-sonar-url:9000"
+  ECR_END_URL: ECR-END-URL
+  IMAGE_NAME: demo-app
+  IMAGE_TAG: ${CI_COMMIT_SHORT_SHA}
+  IMAGE_FULL: ${ECR_END_URL}/${IMAGE_NAME}:${IMAGE_TAG}
+  MANIFEST_REPO: "your-manifest-repo-name"
+  GIT_USER_NAME: "your-git-username"
+
+cache:
+  key: maven-cache
+  paths:
+    - .m2/repository
+
+stages:
+  - build
+  - sonar
+  - publish
+  - docker
+  - gitops
+
+build:
+  stage: build
+  script:
+    - echo "Building the project"
+    - cd location-of-pom-xml
+    - mvn clean package -any optional flags as per requirement
+  artifacts:
+    paths:
+      - target/
+    expire_in: 1 hour
+
+sonar_scan:
+  stage: sonar
+  dependencies:
+    - build
+  script:
+    - echo "Running SonarQube scan"
+    - cd location-of-pom-xml
+    - mvn sonar:sonar \
+        -Dsonar.login=$SONAR_TOKEN \
+        -Dsonar.host.url=$SONAR_URL
+
+publish_nexus:
+  stage: publish
+  dependencies:
+    - build
+  script:
+    - echo "Publishing artifacts to Nexus"
+    - mvn -s settings.xml -f pom.xml clean deploy <maven-flags-as-per-requirement>
+
+docker_build_push:
+  stage: docker
+  script:
+    - echo "Logging into ECR"
+    - docker login $ECR_END_URL -u $ECR_USERNAME -p $ECR_PASSWORD
+    - docker build -t $IMAGE_FULL .
+    - docker push $IMAGE_FULL
+
+update_manifest_repo:
+  stage: gitops
+  script:
+    - echo "Updating manifest repo"
+    - git clone https://$GITHUB_TOKEN@github.com/$GIT_USER_NAME/$MANIFEST_REPO.git
+    - cd $MANIFEST_REPO
+    - git config user.email ""
+    - git config user.name ""
+    - sed -i with $IMAGE_FULL in deployment.yaml
+    - git add deployment.yaml
+    - git commit -m "Update image tag to $IMAGE_TAG"
+    - git push origin main

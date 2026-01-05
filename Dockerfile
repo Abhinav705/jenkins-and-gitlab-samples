@@ -1,5 +1,5 @@
 FROM openjdk:27-ea-trixie
-ARG artifact=target/maven-app.jar
+ADD <from-nexus-repo>
 WORKDIR /opt/app
-COPY ${artifact} app.jar
+COPY artifact.jar app.jar
 ENTRYPOINT ["java","-jar","app.jar"]
